@@ -1,0 +1,814 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#100f0d">
+<title>Câmara de sombras | Inércia</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --paper: #f1e7d5;
+    --muted: #b4a695;
+    --amber: #edb66d;
+    --line: #373128;
+    --mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    --sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-width: 280px;
+    min-height: 100vh;
+    color: var(--paper);
+    font: 15px/1.5 var(--sans);
+    background: radial-gradient(ellipse at 47% 0%, #211a14 0%, #141210 38%, #0f0e0d 80%);
+  }
+  button { font: inherit; }
+  button:focus-visible, canvas:focus-visible, .reveal:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 3px;
+  }
+  [hidden] { display: none !important; }
+  .shell { width: min(1240px, calc(100% - 88px)); margin-inline: auto; }
+  .masthead {
+    display: flex;
+    min-height: 76px;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { display: inline-flex; align-items: center; gap: 11px; }
+  .brand strong { font: 700 13px var(--mono); letter-spacing: .3em; }
+  .brand-mark { color: var(--amber); width: 28px; height: 24px; }
+  .icon { width: 17px; height: 17px; flex: none; }
+  .intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin: 44px 0 25px; }
+  h1, h2, p { margin: 0; }
+  h1 { font: 400 clamp(2.7rem, 5.8vw, 5rem)/.99 Georgia, 'Times New Roman', serif; letter-spacing: -.058em; }
+  .intro p { margin-top: 14px; color: var(--muted); font-size: 15px; }
+  .actions { display: flex; flex: none; gap: 8px; }
+  .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 42px;
+    padding: 0 13px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    color: var(--paper);
+    background: #1d1915;
+    cursor: pointer;
+    white-space: nowrap;
+    font-size: 13px;
+  }
+  .button:hover, .button[aria-pressed="true"] { border-color: #8c6942; background: #302216; color: #ffdba5; }
+  .sound { border-color: transparent; background: transparent; color: var(--muted); }
+  .chamber { border: 1px solid #4a3b2b; border-radius: 9px; overflow: hidden; box-shadow: 0 25px 65px #0005; }
+  .windows, .deck { display: grid; grid-template-columns: 44% 56%; }
+  .window { height: clamp(350px, 49vh, 515px); position: relative; min-width: 0; overflow: hidden; isolation: isolate; background: #211812; }
+  .window + .window { border-left: 1px solid #4a3b2b; }
+  .window canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; outline-offset: -4px; }
+  .window canvas.dragging { cursor: grabbing; }
+  .window canvas[aria-disabled="true"] { cursor: default; }
+  .window::after {
+    position: absolute;
+    z-index: 1;
+    content: '';
+    inset: 0;
+    pointer-events: none;
+    background: var(--grain);
+    opacity: .24;
+    mix-blend-mode: soft-light;
+  }
+  .window-label, .window-note { position: absolute; z-index: 2; pointer-events: none; }
+  .window-label {
+    left: 20px;
+    top: 18px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font: 600 11px/1.3 var(--mono);
+    text-transform: uppercase;
+    letter-spacing: .15em;
+    color: #f0dfc7;
+  }
+  .window-label .icon { color: var(--amber); }
+  .window-note {
+    bottom: 17px;
+    left: 20px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #e0c8aa;
+    font-size: 12px;
+    padding: 4px 8px;
+    border-radius: 4px;
+    background: #1b1511c9;
+  }
+  .wall-note { left: auto; right: 20px; }
+  .dash { width: 15px; height: 9px; border: 1px dashed var(--amber); transform: skew(-13deg); }
+  .deck { border-top: 1px solid #4a3b2b; background: #181513; }
+  .controls, .meter-panel { min-width: 0; padding: 17px 19px; }
+  .controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .axis { min-width: 0; padding: 6px; background: #211c17; border: 1px solid #332a21; border-radius: 5px; }
+  .axis-label { display: block; text-align: center; font: 11px/1.25 var(--mono); color: var(--muted); margin-bottom: 5px; }
+  .axis-input { display: grid; grid-template-columns: minmax(27px, 1fr) 5ch minmax(27px, 1fr); align-items: center; justify-content: center; font: 11px var(--mono); }
+  .axis-input output { text-align: center; color: var(--paper); font-variant-numeric: tabular-nums; }
+  .axis-input button {
+    width: 100%; min-height: 31px; padding: 0; border-radius: 3px; border: 1px solid #443728;
+    color: #eac99e; font: 17px/1 var(--mono); background: #2a2119; cursor: pointer; touch-action: manipulation;
+  }
+  .axis-input button:hover { border-color: var(--amber); color: #ffe7ca; }
+  .axis-input button:active { background: #513724; }
+  .axis-input button:disabled { opacity: .54; cursor: default; }
+  .meter-panel { border-left: 1px solid #4a3b2b; display: grid; align-content: center; gap: 7px; padding-inline: 24px; }
+  .meter-label { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .meter-label span:first-child { font-size: 13px; font-weight: 600; }
+  .meter-label span:last-child { color: var(--amber); font: 17px/1.1 var(--mono); }
+  .track { height: 5px; border-radius: 8px; background: #3a2d21; overflow: hidden; }
+  .signal { height: 100%; width: 0; background: linear-gradient(90deg, #9b562c, #f7c982); transition: width 110ms ease-out; }
+  .meter-copy { min-height: 18px; color: var(--muted); font-size: 12px; }
+  .hint {
+    display: flex; align-items: baseline; gap: 9px; padding: 11px 17px; border-top: 1px solid #4a3b2b;
+    background: #2a2016; color: #f1dac0; font-size: 13px;
+  }
+  .hint strong { flex: none; color: var(--amber); }
+  .key-guide { color: var(--muted); font-size: 12px; margin: 14px 0 24px; }
+  kbd { color: #e8ceb1; font: 11px var(--mono); }
+  .reveal {
+    position: absolute; z-index: 3; left: 50%; bottom: 16px; translate: -50% 0; width: min(90%, 430px);
+    padding: 14px 17px; border: 1px solid #c98749; border-radius: 6px; text-align: center;
+    background: #1f140ded; box-shadow: 0 0 28px #ffc47c38; animation: reveal-in 500ms ease-out both;
+  }
+  .reveal h2 { color: #ffce91; font: 400 1.6rem/1.1 Georgia, serif; }
+  .reveal p { color: #f0d8bb; font-size: 13px; margin-top: 5px; }
+  @keyframes reveal-in { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+  @media (max-width: 950px) {
+    .shell { width: calc(100% - 44px); }
+    .controls { padding-inline: 9px; gap: 5px; }
+    .axis { padding-inline: 3px; }
+    .axis-input { grid-template-columns: minmax(24px, 1fr) 4.5ch minmax(24px, 1fr); }
+    .meter-panel { padding-inline: 16px; }
+  }
+  @media (max-width: 680px) {
+    .shell { width: calc(100% - 24px); }
+    .masthead { min-height: 52px; }
+    .brand-mark { width: 23px; }
+    .intro { margin: 18px 0 12px; display: block; }
+    h1 { font-size: clamp(2.25rem, 9vw, 3.6rem); }
+    .intro p { margin-top: 7px; font-size: 13px; }
+    .actions { margin-top: 9px; }
+    .actions .button { min-height: 36px; }
+    .windows, .deck { grid-template-columns: 1fr; }
+    .window { height: clamp(154px, 23vh, 250px); }
+    .window + .window { height: clamp(174px, 25vh, 285px); border-left: 0; border-top: 1px solid #4a3b2b; }
+    .window-label { left: 11px; top: 10px; font-size: 10px; }
+    .window-note { left: 9px; bottom: 7px; font-size: 11px; }
+    .wall-note { right: 9px; left: auto; }
+    .controls { padding: 8px; gap: 5px; }
+    .axis-input button { min-height: 36px; }
+    .meter-panel { padding: 8px 12px 9px; gap: 5px; border-left: 0; border-top: 1px solid #4a3b2b; }
+    .meter-copy, .key-guide { font-size: 11px; }
+    .key-guide { margin-top: 9px; }
+    .reveal { bottom: 6px; padding: 8px; }
+    .reveal h2 { font-size: 1.3rem; }
+    .reveal p { margin-top: 2px; line-height: 1.25; font-size: 11px; }
+  }
+  @media (max-width: 335px) {
+    .axis-input { grid-template-columns: minmax(20px, 1fr) 4ch minmax(20px, 1fr); }
+  }
+  @media (hover: none) and (pointer: coarse) { .key-guide { display: none; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="masthead shell">
+  <div class="brand">
+    <svg class="brand-mark" viewBox="0 0 32 24" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true"><path d="M2 12 8 6l8-4 8 4 6 6-6 6-8 4-8-4Z"/><path d="m11 12 5-6 5 6-5 6Z"/></svg>
+    <strong>INÉRCIA</strong>
+  </div>
+  <button class="button sound" id="sound" type="button" aria-pressed="false" aria-label="Efeitos sonoros">
+    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9Z"/><path id="sound-waves" d="m17 10 4 4m0-4-4 4"/></svg>
+    <span id="sound-label" aria-hidden="true">Som desligado</span>
+  </button>
+</header>
+<main class="shell">
+  <div class="intro">
+    <div>
+      <h1>Câmara de sombras</h1>
+      <p>Gire a peça até a sombra coincidir com a marca na parede.</p>
+    </div>
+    <div class="actions">
+      <button class="button" id="hint-toggle" type="button" aria-pressed="false" aria-controls="hint">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.1a2.5 2.5 0 1 1 4.1 1.9c-1.4 1-1.6 1.7-1.6 2.3m0 2.8v.2"/></svg>Dica
+      </button>
+      <button class="button" id="reset" type="button">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 6.4M4 5v6h6"/></svg>Reiniciar
+      </button>
+    </div>
+  </div>
+  <section class="chamber" aria-label="Bancada do enigma">
+    <div class="windows">
+      <section class="window" aria-labelledby="piece-label">
+        <h2 class="window-label" id="piece-label">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9Zm8 4.5L12 12 4 7.5M12 12v9"/></svg>Peça tridimensional
+        </h2>
+        <canvas id="piece" tabindex="0" aria-label="Peça tridimensional manipulável" aria-describedby="controls-description">Ajuste a peça usando os botões abaixo.</canvas>
+        <p class="window-note">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16M4 12h16M9 7l3-3 3 3m-6 10 3 3 3-3M7 9l-3 3 3 3m10-6 3 3-3 3"/></svg>Arraste para girar
+        </p>
+      </section>
+      <section class="window" aria-labelledby="wall-label">
+        <h2 class="window-label" id="wall-label">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>Parede de projeção
+        </h2>
+        <canvas id="wall" aria-hidden="true"></canvas>
+        <p class="window-note wall-note" id="legend"><span class="dash" aria-hidden="true"></span>Contorno-alvo</p>
+        <div class="reveal" id="reveal" tabindex="-1" hidden>
+          <h2>A passagem abriu</h2>
+          <p>A trava cede. Do outro lado, alguma coisa pisca de volta.</p>
+        </div>
+      </section>
+    </div>
+    <div class="deck">
+      <div class="controls" id="controls" role="group" aria-label="Ajustes de rotação"></div>
+      <div class="meter-panel">
+        <div class="meter-label"><span id="meter-label">Alinhamento da sombra</span><span id="percentage" aria-hidden="true">0%</span></div>
+        <div class="track" id="meter" role="meter" aria-labelledby="meter-label" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="signal" id="signal"></div></div>
+        <p class="meter-copy" id="meter-copy"></p>
+      </div>
+    </div>
+    <div class="hint" id="hint" hidden><strong>Dica</strong><p id="hint-copy" aria-live="polite"></p></div>
+  </section>
+  <div class="sr-only" id="controls-description">Use as setas para inclinar e girar a peça, e Q ou E para rodar. Os botões também controlam os três eixos.</div>
+  <p class="key-guide" aria-hidden="true"><kbd>← ↑ ↓ →</kbd> para inclinar e girar &nbsp;·&nbsp; <kbd>Q / E</kbd> para rodar &nbsp;·&nbsp; <kbd>Shift</kbd> para ajuste fino</p>
+  <p class="sr-only" id="announcement" role="status"></p>
+  <noscript>Ative o JavaScript no navegador para jogar.</noscript>
+</main>
+<script>
+'use strict';
+
+// Configuração do enigma. Edite a mensagem de sucesso no elemento #reveal.
+const puzzle = {
+  start: { pitch: 27, yaw: -26, roll: 15 },
+  target: { pitch: -17, yaw: 24, roll: -12 },
+  tolerance: 0.92,
+  holdMs: 600,
+};
+const axes = [
+  { key: 'pitch', label: 'Inclinação' },
+  { key: 'yaw', label: 'Giro' },
+  { key: 'roll', label: 'Rotação' },
+];
+const lightZ = 6.8;
+const wallZ = -3.4;
+const deg = Math.PI / 180;
+const tau = Math.PI * 2;
+const byId = id => document.getElementById(id);
+const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
+const wrapDegrees = angle => ((angle + 180) % 360 + 360) % 360 - 180;
+const angles = { ...puzzle.start };
+
+// Os pontos da peça são construídos ao longo dos raios que passam pelo contorno.
+// Deslocar cada vértice para uma profundidade diferente dá volume à malha.
+const outline = [
+  [-2.60, 0], [-2.03, .66], [-1.24, 1.16], [-.61, 1.38], [0, 1.48], [.61, 1.38], [1.24, 1.16], [2.03, .66],
+  [2.60, 0], [2.03, -.66], [1.24, -1.16], [.61, -1.38], [0, -1.48], [-.61, -1.38], [-1.24, -1.16], [-2.03, -.66],
+];
+const opening = [
+  [-1.87, 0], [-1.55, .28], [-.91, .67], [-.44, .86], [0, .91], [.44, .86], [.91, .67], [1.55, .28],
+  [1.87, 0], [1.55, -.28], [.91, -.67], [.44, -.86], [0, -.91], [-.44, -.86], [-.91, -.67], [-1.55, -.28],
+];
+const pupil = [[0, .69], [.49, 0], [0, -.69], [-.49, 0]];
+const upperBridge = [[-.076, .52], [-.076, .99], [.076, .99], [.076, .52]];
+const lowerBridge = [[-.076, -.52], [.076, -.52], [.076, -.99], [-.076, -.99]];
+const vertices = [];
+const faces = [];
+
+function vertexAlongRay([x, y], z) {
+  const ratio = (lightZ - z) / (lightZ - wallZ);
+  vertices.push([x * ratio, y * ratio, z]);
+  return vertices.length - 1;
+}
+
+function facet(a, b, c, material, variation) {
+  faces.push({ indices: [a, b, c], material, variation });
+}
+
+function depths(points, zValues, thickness) {
+  return {
+    front: points.map((point, index) => vertexAlongRay(point, zValues[index])),
+    back: points.map((point, index) => vertexAlongRay(point, zValues[index] - thickness)),
+  };
+}
+
+function edgeStrip(a, b, index, next, material, variation) {
+  facet(a[index], a[next], b[next], material, variation);
+  facet(a[index], b[next], b[index], material, variation);
+}
+
+function makeMesh() {
+  const outerDepth = [-.18, -.9, -.48, .50, .84, 1.07, .45, -.9, -.38, .79, 1.02, .18, -.66, -1.06, -.16, .65];
+  const innerDepth = [.22, -.61, .05, .60, .30, -.16, -.59, -.53, -.03, .31, .54, .14, -.38, -.42, .25, .46];
+  const outer = depths(outline, outerDepth, .29);
+  const inner = depths(opening, innerDepth, .26);
+  for (let index = 0; index < outline.length; index++) {
+    const next = (index + 1) % outline.length;
+    const ringPoints = [outline[index], outline[next], opening[next], opening[index]];
+    const center = ringPoints.reduce(([x, y], point) => [x + point[0] / 4, y + point[1] / 4], [0, 0]);
+    const z = (outerDepth[index] + outerDepth[next] + innerDepth[index] + innerDepth[next]) / 4;
+    const ridge = vertexAlongRay(center, z + (index % 3 === 0 ? .39 : .23));
+    const span = [outer.front[index], outer.front[next], inner.front[next], inner.front[index]];
+    const band = index % 5 === 1 ? 'steel' : 'bronze';
+    span.forEach((v, side) => facet(v, span[(side + 1) % 4], ridge, band, (index * 3 + side) % 8));
+    facet(outer.back[index], inner.back[index], outer.back[next], 'steel', index % 6);
+    facet(outer.back[next], inner.back[index], inner.back[next], 'steel', (index + 4) % 6);
+    edgeStrip(outer.front, outer.back, index, next, 'edge', index % 7);
+    edgeStrip(inner.back, inner.front, index, next, 'edge', (index + 4) % 7);
+  }
+  addSolid(pupil, [.67, .15, -.29, .12], .62, .95, 'pupil');
+  addSolid(upperBridge, [.1, .46, .46, .1], .46, .3, 'edge');
+  addSolid(lowerBridge, [-.74, -.74, -.32, -.32], .43, -.54, 'edge');
+}
+
+function addSolid(points, frontDepths, thickness, ridgeDepth, material) {
+  const solid = depths(points, frontDepths, thickness);
+  const center = points.reduce(([x, y], p) => [x + p[0] / points.length, y + p[1] / points.length], [0, 0]);
+  const ridge = vertexAlongRay(center, ridgeDepth);
+  for (let index = 0; index < points.length; index++) {
+    const next = (index + 1) % points.length;
+    facet(solid.front[index], solid.front[next], ridge, material, index + 2);
+    edgeStrip(solid.front, solid.back, index, next, 'edge', index + 2);
+  }
+  facet(solid.back[0], solid.back[2], solid.back[1], 'steel', 4);
+  facet(solid.back[0], solid.back[3], solid.back[2], 'steel', 5);
+}
+
+function turn(xAngle, yAngle, zAngle) {
+  const cx = Math.cos(xAngle), sx = Math.sin(xAngle);
+  const cy = Math.cos(yAngle), sy = Math.sin(yAngle);
+  const cz = Math.cos(zAngle), sz = Math.sin(zAngle);
+  return ([x, y, z]) => {
+    const pitchY = y * cx - z * sx;
+    const pitchZ = y * sx + z * cx;
+    const yawX = x * cy + pitchZ * sy;
+    return [yawX * cz - pitchY * sz, yawX * sz + pitchY * cz, -x * sy + pitchZ * cy];
+  };
+}
+
+function projectOnWall([x, y, z]) {
+  const ratio = (lightZ - wallZ) / (lightZ - z);
+  return [x * ratio, y * ratio];
+}
+
+function pathForTriangles(points) {
+  const path = new Path2D();
+  for (const { indices } of faces) {
+    const [a, b, c] = indices.map(index => points[index]);
+    const cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    // Todos os triângulos têm a mesma orientação para que o preenchimento seja uma união.
+    const [second, third] = cross >= 0 ? [b, c] : [c, b];
+    path.moveTo(a[0], a[1]);
+    path.lineTo(second[0], second[1]);
+    path.lineTo(third[0], third[1]);
+    path.closePath();
+  }
+  return path;
+}
+
+function contour(points) {
+  const path = new Path2D();
+  points.forEach(([x, y], index) => index === 0 ? path.moveTo(x, y) : path.lineTo(x, y));
+  path.closePath();
+  return path;
+}
+
+// O encaixe usa os pixels em comum entre a sombra projetada e a posição de referência.
+// Cada projeção é calculada com a mesma malha desenhada na janela da peça.
+makeMesh();
+const bridgeX = upperBridge[2][0];
+const topOfOpening = opening[4][1] + (opening[5][1] - opening[4][1]) * bridgeX / opening[5][0];
+const topOfPupil = pupil[0][1] * (1 - bridgeX / pupil[1][0]);
+const rightAperture = [
+  [bridgeX, topOfOpening], ...opening.slice(5, 12), [bridgeX, -topOfOpening],
+  [bridgeX, -topOfPupil], pupil[1], [bridgeX, topOfPupil],
+];
+const targetContours = [outline, rightAperture, rightAperture.map(([x, y]) => [-x, y])].map(contour);
+const mask = document.createElement('canvas');
+mask.width = mask.height = 216;
+const maskContext = mask.getContext('2d', { willReadFrequently: true });
+function rasterize(shadow) {
+  maskContext.resetTransform();
+  maskContext.clearRect(0, 0, mask.width, mask.height);
+  maskContext.setTransform(19, 0, 0, -19, mask.width / 2, mask.height / 2);
+  maskContext.fill(shadow);
+  return maskContext.getImageData(0, 0, mask.width, mask.height).data;
+}
+const reference = rasterize(pathForTriangles(vertices.map(projectOnWall)));
+
+function overlapWithTarget(shadow) {
+  const current = rasterize(shadow);
+  let intersection = 0;
+  let union = 0;
+  for (let index = 3; index < reference.length; index += 4) {
+    intersection += Math.min(reference[index], current[index]);
+    union += Math.max(reference[index], current[index]);
+  }
+  return intersection / union;
+}
+
+function makeGrain() {
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = 128;
+  const ctx = tile.getContext('2d');
+  const pixels = ctx.createImageData(tile.width, tile.height);
+  let seed = 73;
+  for (let index = 0; index < pixels.data.length; index += 4) {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    const shade = seed >>> 24;
+    pixels.data[index] = shade;
+    pixels.data[index + 1] = shade;
+    pixels.data[index + 2] = shade;
+    pixels.data[index + 3] = 190;
+  }
+  ctx.putImageData(pixels, 0, 0);
+  document.documentElement.style.setProperty('--grain', `url(${tile.toDataURL()})`);
+}
+makeGrain();
+
+const piece = byId('piece');
+const wall = byId('wall');
+const pieceContext = piece.getContext('2d');
+const wallContext = wall.getContext('2d');
+
+function canvasSize(canvas, ctx) {
+  const { width, height } = canvas.getBoundingClientRect();
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  const pixelWidth = Math.max(1, Math.round(width * ratio));
+  const pixelHeight = Math.max(1, Math.round(height * ratio));
+  if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+  }
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  return { width, height, ratio };
+}
+
+function poolOfLight(ctx, x, y, radiusX, radiusY, stops) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(radiusX, radiusY);
+  const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+  for (const [stop, color] of stops) gradient.addColorStop(stop, color);
+  ctx.fillStyle = gradient;
+  ctx.fillRect(-1, -1, 2, 2);
+  ctx.restore();
+}
+
+function paintBrackets(ctx, x, y, w, h, size) {
+  ctx.beginPath();
+  for (const mx of [-1, 1]) {
+    for (const my of [-1, 1]) {
+      const cx = x + mx * w, cy = y + my * h;
+      ctx.moveTo(cx - mx * size, cy);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(cx, cy - my * size);
+    }
+  }
+  ctx.stroke();
+}
+
+function paintPieceBackdrop(ctx, w, h) {
+  ctx.fillStyle = '#171410';
+  ctx.fillRect(0, 0, w, h);
+  poolOfLight(ctx, w * .45, h * .40, w * .62, h * .74, [[0, '#6b4530'], [.44, '#3d2b21'], [1, '#17141000']]);
+  poolOfLight(ctx, w * .50, h * .80, w * .53, h * .19, [[0, '#704829'], [.28, '#472e20'], [1, '#221a1300']]);
+  const scale = Math.min(w / 470, h / 405);
+  ctx.save();
+  ctx.translate(w * .5, h * .73);
+  ctx.scale(scale, scale);
+  ctx.strokeStyle = '#e3a06224';
+  ctx.lineWidth = 1.2;
+  for (const ring of [1, .84, .57]) {
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 167 * ring, 26 * ring, 0, 0, tau);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = '#f9b67749';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 167, 26, 0, Math.PI * .23, Math.PI * .73);
+  ctx.stroke();
+  const ticks = 40;
+  for (let index = 0; index < ticks; index++) {
+    const angle = index * tau / ticks;
+    ctx.beginPath();
+    ctx.moveTo(169 * Math.cos(angle), 27 * Math.sin(angle));
+    ctx.lineTo(176 * Math.cos(angle), 30 * Math.sin(angle));
+    ctx.stroke();
+  }
+  ctx.restore();
+  ctx.strokeStyle = '#ba8b5d35';
+  ctx.lineWidth = 1;
+  paintBrackets(ctx, w / 2, h / 2, w * .41, h * .34, 11);
+}
+
+const bodyCamera = turn(-.14, -.22, 0);
+const alloys = { bronze: [138, 102, 74], steel: [107, 109, 112], edge: [92, 70, 59], pupil: [160, 115, 79] };
+
+function faceColor(a, b, c, material, variation) {
+  const u = b.map((value, index) => value - a[index]);
+  const v = c.map((value, index) => value - a[index]);
+  let normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+  const magnitude = Math.hypot(...normal) || 1;
+  normal = normal.map(value => value * (normal[2] < 0 ? -1 : 1) / magnitude);
+  const [nx, ny, nz] = normal;
+  const lit = Math.max(0, -.54 * nx + .62 * ny + .57 * nz);
+  const rim = Math.max(0, .7 * nx - .03 * ny + .26 * nz);
+  const shine = Math.pow(Math.max(0, -.35 * nx + .40 * ny + .85 * nz), 9);
+  return alloys[material].map((value, index) => clamp(Math.round(
+    value * (.33 + lit * .9 + variation * .024) + shine * [96, 79, 64][index] + rim * [19, 30, 42][index],
+  ), 0, 255));
+}
+
+function paintPiece(rotated) {
+  const ctx = pieceContext;
+  const { width: w, height: h } = canvasSize(piece, ctx);
+  paintPieceBackdrop(ctx, w, h);
+  const centerX = w * .5;
+  const centerY = h * .49;
+  const scale = Math.min(w / 4.65, h / 4.95);
+  const cameraPoints = rotated.map(bodyCamera);
+  const screen = cameraPoints.map(([x, y, z]) => {
+    const perspective = 7 / (7 - z);
+    return [centerX + x * scale * perspective, centerY - y * scale * perspective];
+  });
+  const ordered = faces.map(face => ({
+    ...face,
+    z: face.indices.reduce((sum, index) => sum + cameraPoints[index][2], 0),
+  })).sort((a, b) => a.z - b.z);
+  for (const face of ordered) {
+    const [a, b, c] = face.indices.map(index => screen[index]);
+    const [red, green, blue] = faceColor(...face.indices.map(index => cameraPoints[index]), face.material, face.variation);
+    const path = contour([a, b, c]);
+    const gradient = ctx.createLinearGradient(a[0], a[1], c[0], c[1]);
+    gradient.addColorStop(0, `rgb(${red + 17}, ${green + 12}, ${blue + 7})`);
+    gradient.addColorStop(1, `rgb(${red - 13}, ${green - 11}, ${blue - 8})`);
+    ctx.fillStyle = gradient;
+    ctx.fill(path);
+    ctx.strokeStyle = `rgba(${red + 31}, ${green + 24}, ${blue + 14}, .6)`;
+    ctx.lineWidth = .62;
+    ctx.stroke(path);
+  }
+}
+
+function paintWall(shadow) {
+  const ctx = wallContext;
+  const { width: w, height: h, ratio } = canvasSize(wall, ctx);
+  ctx.fillStyle = '#211610';
+  ctx.fillRect(0, 0, w, h);
+  const cx = w / 2;
+  const cy = h * .52;
+  poolOfLight(ctx, cx, cy, w * .58, h * .78, [[0, '#bd894e'], [.32, '#a77543'], [.64, '#67442b'], [1, '#21161000']]);
+  ctx.save();
+  ctx.strokeStyle = '#e7b07521';
+  ctx.lineWidth = 1;
+  paintBrackets(ctx, cx, cy, w * .423, h * .345, 13);
+  const grid = Math.max(18, Math.min(w, h) / 13);
+  for (let x = cx % grid; x < w; x += grid) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+  }
+  for (let y = cy % grid; y < h; y += grid) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+  ctx.translate(cx, cy);
+  const scale = Math.min(w / 7.65, h / 6.25);
+  ctx.scale(scale, -scale);
+  if (solved) {
+    ctx.save();
+    ctx.fillStyle = '#ffc974';
+    ctx.shadowColor = '#ffd086';
+    ctx.shadowBlur = 20 * ratio;
+    ctx.fill(shadow);
+    ctx.restore();
+  } else {
+    ctx.save();
+    ctx.shadowColor = '#251007bb';
+    ctx.shadowBlur = 8 * ratio;
+    ctx.fillStyle = '#20120c';
+    ctx.fill(shadow);
+    ctx.restore();
+  }
+  ctx.strokeStyle = solved ? '#fff2c5' : '#ffdaa3';
+  ctx.lineWidth = (solved ? 1.6 : 1.15) / scale;
+  ctx.setLineDash(solved ? [] : [4 / scale, 4 / scale]);
+  for (const path of targetContours) ctx.stroke(path);
+  ctx.setLineDash([]);
+  ctx.strokeStyle = '#f1b57980';
+  ctx.beginPath();
+  for (const x of [-3.16, 3.16]) {
+    ctx.moveTo(x - .08, 0); ctx.lineTo(x + .08, 0);
+    ctx.moveTo(x, -.08); ctx.lineTo(x, .08);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+let solved = false;
+let hintEnabled = false;
+let settledTimer = null;
+let scheduledFrame = null;
+const axisOutputs = {};
+const controls = byId('controls');
+const canvases = [piece, wall];
+
+for (const { key, label } of axes) {
+  const group = document.createElement('div');
+  group.className = 'axis';
+  group.innerHTML = `<span class="axis-label">${label}</span><div class="axis-input">
+    <button type="button" aria-label="Diminuir ${label.toLowerCase()}" data-axis="${key}" data-delta="-3">−</button>
+    <output aria-label="Ângulo de ${label.toLowerCase()}" aria-live="off"></output>
+    <button type="button" aria-label="Aumentar ${label.toLowerCase()}" data-axis="${key}" data-delta="3">+</button>
+  </div>`;
+  axisOutputs[key] = group.querySelector('output');
+  controls.append(group);
+}
+const axisButtons = [...controls.querySelectorAll('button')];
+
+function scheduleRender() {
+  if (scheduledFrame === null) scheduledFrame = requestAnimationFrame(render);
+}
+
+function getProjection() {
+  const rotation = turn(...axes.map(({ key }) => wrapDegrees(angles[key] - puzzle.target[key]) * deg));
+  const rotated = vertices.map(rotation);
+  const shadow = pathForTriangles(rotated.map(projectOnWall));
+  return { rotated, shadow, overlap: overlapWithTarget(shadow) };
+}
+
+function render() {
+  scheduledFrame = null;
+  const { rotated, shadow, overlap } = getProjection();
+  const percent = solved ? 100 : Math.min(99, Math.round(overlap * 100));
+  for (const { key } of axes) axisOutputs[key].value = `${Math.round(angles[key])}°`;
+  byId('percentage').textContent = `${percent}%`;
+  byId('meter').setAttribute('aria-valuenow', percent);
+  byId('signal').style.width = `${percent}%`;
+  const aligned = overlap >= puzzle.tolerance;
+  byId('meter-copy').textContent = solved ? 'Enigma resolvido.'
+    : aligned ? 'Segure a peça nessa posição…'
+      : overlap >= .76 ? 'Quase lá. Faça movimentos menores.'
+        : overlap >= .51 ? 'O contorno está começando a encaixar.'
+          : 'Ajuste a peça até sobrepor os contornos.';
+  if (aligned && !solved && settledTimer === null) settledTimer = setTimeout(complete, puzzle.holdMs);
+  if (!aligned) cancelSettling();
+  paintPiece(rotated);
+  paintWall(shadow);
+  updateHint();
+}
+
+function cancelSettling() {
+  clearTimeout(settledTimer);
+  settledTimer = null;
+}
+
+function complete() {
+  settledTimer = null;
+  if (getProjection().overlap < puzzle.tolerance) return;
+  solved = true;
+  for (const { key } of axes) angles[key] = puzzle.target[key];
+  for (const button of axisButtons) button.disabled = true;
+  for (const canvas of canvases) canvas.setAttribute('aria-disabled', 'true');
+  byId('legend').hidden = true;
+  byId('reveal').hidden = false;
+  byId('reveal').focus({ preventScroll: true });
+  byId('announcement').textContent = `${byId('reveal').querySelector('h2').textContent}. ${byId('reveal').querySelector('p').textContent}`;
+  playSound('success');
+  scheduleRender();
+}
+
+function reset() {
+  cancelSettling();
+  solved = false;
+  Object.assign(angles, puzzle.start);
+  for (const button of axisButtons) button.disabled = false;
+  for (const canvas of canvases) canvas.removeAttribute('aria-disabled');
+  byId('reveal').hidden = true;
+  byId('legend').hidden = false;
+  byId('announcement').textContent = 'Enigma reiniciado.';
+  scheduleRender();
+}
+
+function updateHint() {
+  if (!hintEnabled) return;
+  const largest = axes.map(axis => ({ ...axis, delta: wrapDegrees(puzzle.target[axis.key] - angles[axis.key]) }))
+    .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))[0];
+  const text = solved ? 'A sombra revelou a passagem.'
+    : Math.abs(largest.delta) <= 1.2 ? 'Mantenha a peça nessa posição.'
+      : `${largest.delta > 0 ? 'Aumente' : 'Diminua'} o ajuste de ${largest.label.toLowerCase()}${Math.abs(largest.delta) <= 6 ? ' com toques leves' : ''}.`;
+  if (byId('hint-copy').textContent !== text) byId('hint-copy').textContent = text;
+}
+
+function adjust(delta) {
+  if (solved) return;
+  for (const [key, value] of Object.entries(delta)) angles[key] = wrapDegrees(angles[key] + value);
+  scheduleRender();
+}
+
+controls.addEventListener('click', event => {
+  const button = event.target.closest('[data-axis]');
+  if (!button) return;
+  adjust({ [button.dataset.axis]: Number(button.dataset.delta) / (event.shiftKey ? 3 : 1) });
+});
+byId('hint-toggle').addEventListener('click', () => {
+  hintEnabled = !hintEnabled;
+  byId('hint-toggle').setAttribute('aria-pressed', hintEnabled);
+  byId('hint').hidden = !hintEnabled;
+  updateHint();
+});
+byId('reset').addEventListener('click', reset);
+
+for (const canvas of canvases) {
+  let drag = null;
+  canvas.addEventListener('pointerdown', event => {
+    if (solved || drag || event.button !== 0) return;
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    canvas.setPointerCapture(event.pointerId);
+    canvas.classList.add('dragging');
+  });
+  canvas.addEventListener('pointermove', event => {
+    if (!drag || drag.id !== event.pointerId || solved) return;
+    const speed = event.shiftKey ? .12 : .43;
+    const dx = (event.clientX - drag.x) * speed;
+    const dy = (event.clientY - drag.y) * speed;
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+    adjust({ yaw: dx, pitch: -dy });
+  });
+  canvas.addEventListener('lostpointercapture', event => {
+    if (!drag || drag.id !== event.pointerId) return;
+    drag = null;
+    canvas.classList.remove('dragging');
+  });
+}
+
+const keyMap = {
+  ArrowLeft: ['yaw', -1], ArrowRight: ['yaw', 1], ArrowUp: ['pitch', 1], ArrowDown: ['pitch', -1],
+  q: ['roll', -1], e: ['roll', 1],
+};
+window.addEventListener('keydown', event => {
+  if (solved || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+  const command = keyMap[event.key] || keyMap[event.key.toLowerCase()];
+  if (!command) return;
+  event.preventDefault();
+  const [axis, direction] = command;
+  adjust({ [axis]: direction * (event.shiftKey ? 1 : 3) });
+});
+
+let audioContext;
+let soundEnabled = false;
+byId('sound').addEventListener('click', async () => {
+  if (soundEnabled) {
+    soundEnabled = false;
+  } else {
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio) return;
+    audioContext ??= new Audio();
+    try { await audioContext.resume(); } catch { return; }
+    soundEnabled = true;
+    playSound('toggle');
+  }
+  byId('sound').setAttribute('aria-pressed', soundEnabled);
+  byId('sound-label').textContent = soundEnabled ? 'Som ligado' : 'Som desligado';
+  byId('sound-waves').setAttribute('d', soundEnabled ? 'M16 9a4 4 0 0 1 0 6m3-8a7 7 0 0 1 0 10' : 'm17 10 4 4m0-4-4 4');
+});
+
+function playSound(kind) {
+  if (!soundEnabled || audioContext?.state !== 'running') return;
+  const notes = kind === 'success' ? [98, 147, 220, 294] : [196];
+  notes.forEach((frequency, index) => {
+    const start = audioContext.currentTime + index * .11;
+    const duration = kind === 'success' ? .66 : .15;
+    const note = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    note.type = 'sine';
+    note.frequency.setValueAtTime(frequency, start);
+    gain.gain.setValueAtTime(.0001, start);
+    gain.gain.exponentialRampToValueAtTime(.12 / (index + 1), start + .026);
+    gain.gain.exponentialRampToValueAtTime(.0001, start + duration);
+    note.connect(gain).connect(audioContext.destination);
+    note.start(start);
+    note.stop(start + duration + .025);
+  });
+}
+
+if ('ResizeObserver' in window) {
+  const observer = new ResizeObserver(scheduleRender);
+  for (const canvas of canvases) observer.observe(canvas);
+}
+window.addEventListener('resize', scheduleRender);
+scheduleRender();
+</script>
+</body>
+</html>
