@@ -6,13 +6,18 @@
   <meta name="theme-color" content="#0d1314">
   <title>Câmara de sombras</title>
   <link rel="stylesheet" href="styles.css">
+  <script defer src="pecas.js"></script>
+  <script defer src="sombras.js"></script>
   <script defer src="game.js"></script>
 </head>
 <body>
   <main class="room" id="room" aria-labelledby="title">
     <canvas id="scene" tabindex="0" aria-label="Peça tridimensional e sombra projetada" aria-describedby="play-help"></canvas>
     <header class="top">
-      <h1 id="title">Câmara de sombras</h1>
+      <div class="heading">
+        <h1 id="title">Câmara de sombras</h1>
+        <span class="stage-counter" id="stage-counter" aria-label="Fase 1 de 6">01 / 06</span>
+      </div>
       <div class="tools" role="group" aria-label="Opções">
         <button id="hint-toggle" class="icon-button" type="button" title="Dica" aria-label="Dica" aria-pressed="false" aria-controls="hint">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 8a3 3 0 1 1 4.52 2.59C12.3 11.3 12 11.8 12 13m0 4v.01"/><circle cx="12" cy="12" r="9"/></svg>
@@ -20,7 +25,7 @@
         <button id="sound" class="icon-button" type="button" title="Ativar som" aria-label="Som" aria-pressed="false">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h4l4 3.5V6L8 9.5H4Z"/><path id="sound-waves" d="m16 10 4 4m0-4-4 4"/></svg>
         </button>
-        <button id="reset" class="icon-button" type="button" title="Reiniciar" aria-label="Reiniciar">
+        <button id="reset" class="icon-button" type="button" title="Reiniciar peça" aria-label="Reiniciar peça">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 10a7.7 7.7 0 1 1 .9 6.6M4.5 5.3V10h4.8"/></svg>
         </button>
       </div>
@@ -33,7 +38,11 @@
 
     <section class="success" id="reveal" aria-labelledby="reveal-title" tabindex="-1" hidden>
       <h2 id="reveal-title">A passagem abriu</h2>
-      <p id="reveal-copy"></p>
+      <p id="reveal-copy" hidden></p>
+      <button class="next-button" id="next" type="button">
+        <span id="next-label">Próxima peça</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
+      </button>
     </section>
 
     <div class="hud">
@@ -49,7 +58,7 @@
         </div>
       </div>
     </div>
-    <p class="sr-only" id="play-help">Gire a peça para sobrepor a sombra ao contorno na parede. Arraste, use os botões de ajuste ou pressione as setas e Q ou E. Use Shift para fazer movimentos mais finos.</p>
+    <p class="sr-only" id="play-help">Gire a peça para revelar outra figura na parede. Arraste, use os botões de ajuste ou pressione as setas e Q ou E. Use Shift para fazer movimentos mais finos.</p>
     <p class="sr-only" id="announcement" role="status"></p>
     <noscript>Ative o JavaScript para jogar.</noscript>
   </main>
